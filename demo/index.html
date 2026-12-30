@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PhalloPy — おちんちん物理 (toy model)</title>
+<style>
+  :root { --bg:#050816; --panel:rgba(15,23,42,.82); --line:#1e293b; --cy:#67e8f9; --pk:#f0abfc; --am:#fcd34d; --gr:#6dffb0; --tx:#e5e7eb; --dim:#94a3b8; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background: var(--bg); color:var(--tx); font-family: system-ui, -apple-system, "Segoe UI", "Yu Gothic UI", sans-serif; }
+  body { min-height:100vh; background-image: radial-gradient(900px 500px at 10% -10%, #164e63 0, transparent 60%), radial-gradient(800px 500px at 95% 0%, #701a75 0, transparent 55%); background-repeat:no-repeat; }
+  header { padding: 16px 22px 8px; display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:24px; letter-spacing:.04em; background:linear-gradient(90deg, var(--cy), var(--pk)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .tag { font: 600 11px ui-monospace, Consolas, monospace; color:var(--dim); letter-spacing:.08em; }
+  .warn { font: 600 10.5px ui-monospace, Consolas, monospace; color:#fca5a5; border:1px solid rgba(248,113,113,.4); border-radius:999px; padding:3px 9px; }
+  main { display:grid; grid-template-columns: minmax(0, 1fr) 300px; gap:14px; padding: 8px 18px 18px; max-width:1320px; margin:0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage { background:var(--panel); border:1px solid rgba(103,232,249,.25); border-radius:16px; padding:10px; }
+  canvas { width:100%; height:auto; display:block; border-radius:10px; }
+  .hud { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; margin-top:10px; }
+  @media (max-width: 620px) { .hud { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+  .cell { background:rgba(8,20,32,.75); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .cell .k { font:600 9.5px ui-monospace, Consolas, monospace; color:var(--dim); letter-spacing:.08em; }
+  .cell .v { font:700 20px ui-monospace, Consolas, monospace; margin-top:2px; }
+  aside { background:var(--panel); border:1px solid rgba(240,171,252,.25); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:10px; align-self:start; }
+  aside h2 { margin:0 0 2px; font:700 12px ui-monospace, Consolas, monospace; letter-spacing:.1em; color:var(--pk); }
+  label { display:block; font:600 10px ui-monospace, Consolas, monospace; color:var(--dim); letter-spacing:.05em; }
+  label .num { float:right; color:var(--tx); }
+  input[type=range] { width:100%; accent-color:var(--cy); margin:4px 0 6px; }
+  .row { display:flex; gap:8px; }
+  button { flex:1; background:linear-gradient(90deg,#0891b2,#db2777); color:#fff; border:0; border-radius:9px; padding:9px 10px; font-weight:700; cursor:pointer; }
+  button.ghost { background:#0f172a; border:1px solid var(--line); color:var(--tx); }
+  select { background:#0f172a; color:var(--tx); border:1px solid var(--line); border-radius:8px; padding:6px; font:600 11px ui-monospace, monospace; flex:1; }
+  .note { font: 500 10px/1.5 ui-monospace, Consolas, monospace; color:var(--dim); }
+  footer { text-align:center; font: 500 10px ui-monospace, Consolas, monospace; color:var(--dim); padding: 0 16px 22px; }
+  a { color: var(--cy); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PHALLOPY</h1>
+  <span class="tag">おちんちん物理 — 立ち上がる力を、科学する。 / toy v0.1</span>
+  <span class="warn">PARODY · NOT MEDICAL ADVICE · 18+</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="900" height="560"></canvas>
+    <div class="hud">
+      <div class="cell"><div class="k">TIME</div><div class="v" id="hT">0.0 s</div></div>
+      <div class="cell"><div class="k">VOLUME</div><div class="v" id="hV" style="color:var(--cy)">25.0 mL</div></div>
+      <div class="cell"><div class="k">PRESSURE</div><div class="v" id="hP" style="color:var(--am)">10.0 mmHg</div></div>
+      <div class="cell"><div class="k">STRETCH / RIGIDITY</div><div class="v" id="hS" style="color:var(--gr)">0%</div></div>
+      <div class="cell"><div class="k">ELEVATION (toy)</div><div class="v" id="hA" style="color:var(--pk)">−55°</div></div>
+    </div>
+  </section>
+  <aside>
+    <h2>TOY PARAMETERS</h2>
+    <div>
+      <label>expandability X <span class="num" id="lX">0.080</span></label>
+      <input id="sX" type="range" min="0.04" max="0.17" step="0.005" value="0.08">
+      <label>distensibility VE/VF <span class="num" id="lD">2.30</span></label>
+      <input id="sD" type="range" min="1.7" max="5.0" step="0.05" value="2.3">
+      <label>arterial inflow (mL/s) <span class="num" id="lQ">0.33</span></label>
+      <input id="sQ" type="range" min="0.15" max="0.8" step="0.01" value="0.33">
+      <label>veno-occlusion gain <span class="num" id="lG">45</span></label>
+      <input id="sG" type="range" min="10" max="80" step="1" value="45">
+    </div>
+    <div class="row">
+      <button id="bRun">Pause</button>
+      <button id="bReset" class="ghost">Reset</button>
+    </div>
+    <div class="row">
+      <label style="flex:1">speed
+        <select id="sSpeed">
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+          <option value="8" selected>8×</option>
+          <option value="16">16×</option>
+        </select>
+      </label>
+    </div>
+    <div class="note">
+      P–V curve after Udelson's distensibility / expandability form; venous outflow resistance rises with stretch.
+      Elevation angle is a 1st-order toy lag (−55° → +20°), not a validated angle law.
+    </div>
+    <div class="note">Python: <code>python -m phallopy</code><br>Docs: docs/research.md · docs/model.md</div>
+  </aside>
+</main>
+<footer>PhalloPy v0.1 — unofficial parody of the PhalloPy joke (@FlatinumSwallow) inspired by NatuPy (MIT). No paper, now with implementation. Not medical advice.</footer>
+<script>
+(() => {
+'use strict';
+const W = 900, H = 560, DURATION = 160;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const P = {
+  Vf: 25.0, D: 2.3, X: 0.08, Qin: 0.33, R0: 18.0, G: 45.0, Pv: 10.0, P0: 10.0,
+  thF: -55.0, thE: 20.0, tau: 8.0, mid: 0.35, width: 0.12
+};
+const S = { t: 0, V: P.Vf, theta: P.thF, hist: [] };
+
+function stretch(V) { return Math.max(0, Math.min(0.995, (V - P.Vf) / (P.Vf * P.D - P.Vf))); }
+function pressure(V) { const s = stretch(V); return P.P0 - Math.log(1 - s) / P.X; }
+function outflow(V) { const Pv = pressure(V); const s = stretch(V); return Math.max(0, Pv - P.Pv) / (P.R0 * (1 + P.G * s * s)); }
+function sig(x) { return 1 / (1 + Math.exp(-(x - P.mid) / P.width)); }
+function angleTarget(s) {
+  const lo = sig(0), hi = sig(0.995);
+  const f = Math.max(0, Math.min(1, (sig(s) - lo) / (hi - lo)));
+  return P.thF + (P.thE - P.thF) * f;
+}
+function reset() { S.t = 0; S.V = P.Vf; S.theta = P.thF; S.hist = []; sample(); }
+function sample() {
+  const s = stretch(S.V);
+  S.hist.push({ t: S.t, V: S.V, P: pressure(S.V), s, a: S.theta });
+  if (S.hist.length > 2000) S.hist.shift();
+}
+function step(dt) {
+  const qout = outflow(S.V);
+  const s = stretch(S.V);
+  const target = angleTarget(s);
+  const dv = (P.Qin - qout) * dt;
+  S.V = Math.max(P.Vf, Math.min(P.Vf * P.D * 0.9999, S.V + dv));
+  S.theta += (target - S.theta) * dt / P.tau;
+  S.t += dt;
+}
+function fmt(x, d) { return x.toFixed(d).replace('-', '−'); }
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+function drawGauge() {
+  const px = 118, py = 356, L = 215;
+  // backdrop
+  ctx.fillStyle = 'rgba(3,8,18,.72)'; rr(14, 14, 430, 532, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(103,232,249,.18)'; ctx.lineWidth = 1; rr(14, 14, 430, 532, 12); ctx.stroke();
+  // titles
+  ctx.font = '700 12px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#67e8f9'; ctx.textAlign = 'left';
+  ctx.fillText('ELEVATION GAUGE (TOY)', 32, 40);
+  ctx.font = '500 10px ui-monospace, Consolas, monospace'; ctx.fillStyle = 'rgba(148,163,184,.8)';
+  ctx.fillText('angle from horizontal · 1st-order lag', 32, 56);
+  // horizontal / vertical reference
+  ctx.save();
+  ctx.strokeStyle = 'rgba(103,232,249,.22)'; ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.moveTo(px - 52, py); ctx.lineTo(px + 262, py); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px, py - 150); ctx.lineTo(px, py + 178); ctx.stroke();
+  ctx.setLineDash([]);
+  // guide angles
+  const guide = (deg, col, label) => {
+    const r = deg * Math.PI / 180;
+    ctx.strokeStyle = col; ctx.globalAlpha = .35; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(r) * (L + 22), py - Math.sin(r) * (L + 22)); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = '500 9px ui-monospace, monospace';
+    const lx = Math.max(28, Math.min(420, px + Math.cos(r) * (L + 6) - 12));
+    const ly = Math.max(28, Math.min(536, py - Math.sin(r) * (L + 6) + 3));
+    ctx.fillText(label, lx, ly);
+  };
+  guide(P.thF, '#64748b', 'flaccid');
+  guide(P.thE, '#f0abfc', 'erect');
+  guide(0, '#334155', '0°');
+  // arc
+  const r = S.theta * Math.PI / 180;
+  const phi = -r;
+  ctx.strokeStyle = '#f0abfc'; ctx.lineWidth = 2; ctx.globalAlpha = .85;
+  ctx.beginPath();
+  ctx.arc(px, py, 96, 0, phi, phi < 0);
+  ctx.stroke(); ctx.globalAlpha = 1;
+  // rod (abstract, neon line)
+  const ex = px + Math.cos(r) * L, ey = py - Math.sin(r) * L;
+  const g = ctx.createLinearGradient(px, py, ex, ey);
+  g.addColorStop(0, '#67e8f9'); g.addColorStop(1, '#f0abfc');
+  ctx.strokeStyle = g; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(240,171,252,.65)'; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex, ey); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex, ey); ctx.stroke();
+  // pivot
+  ctx.fillStyle = '#050816'; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.stroke();
+  // angle text
+  ctx.font = '700 34px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#f0abfc'; ctx.textAlign = 'left';
+  ctx.fillText(fmt(S.theta, 1) + '°', 300, 66);
+  ctx.font = '500 10px ui-monospace, monospace'; ctx.fillStyle = 'rgba(148,163,184,.85)';
+  ctx.fillText('rigidity ∝ stretch ' + Math.round(stretch(S.V) * 100) + '%', 32, 522);
+  ctx.restore();
+}
+
+function drawChartBox(x, y, w, h, title, color, key, min, max, unit) {
+  ctx.fillStyle = 'rgba(3,8,18,.72)'; rr(x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(103,232,249,.18)'; ctx.lineWidth = 1; rr(x, y, w, h, 10); ctx.stroke();
+  ctx.font = '600 10px ui-monospace, Consolas, monospace'; ctx.fillStyle = 'rgba(148,163,184,.9)'; ctx.textAlign = 'left';
+  ctx.fillText(title, x + 12, y + 17);
+  const px0 = x + 44, px1 = x + w - 12, py0 = y + 28, py1 = y + h - 18;
+  const X = (t) => px0 + (px1 - px0) * Math.min(1, t / DURATION);
+  const Y = (v) => py1 - (py1 - py0) * Math.max(0, Math.min(1, (v - min) / (max - min)));
+  // grid
+  ctx.strokeStyle = 'rgba(71,85,105,.35)'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const yy = py0 + (py1 - py0) * i / 4;
+    ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px1, yy); ctx.stroke();
+  }
+  // y labels
+  ctx.font = '500 8.5px ui-monospace, monospace'; ctx.fillStyle = 'rgba(148,163,184,.75)';
+  ctx.textAlign = 'right';
+  ctx.fillText(max.toFixed(0), px0 - 5, py0 + 3);
+  ctx.fillText(min.toFixed(0), px0 - 5, py1 + 3);
+  ctx.textAlign = 'left';
+  ctx.fillText(unit, px0, y + h - 5);
+  // target angle (dashed) for angle chart
+  if (key === 'a') {
+    ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(240,171,252,.25)';
+    const last = S.hist[S.hist.length - 1];
+    if (last) {
+      ctx.beginPath(); ctx.moveTo(px0, Y(angleTarget(last.s))); ctx.lineTo(px1, Y(angleTarget(last.s))); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  // curve
+  if (S.hist.length > 1) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.shadowColor = color; ctx.shadowBlur = 6;
+    ctx.beginPath();
+    for (let i = 0; i < S.hist.length; i++) {
+      const p = S.hist[i];
+      const xx = X(p.t), yy = Y(p[key]);
+      if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+    }
+    ctx.stroke(); ctx.shadowBlur = 0;
+    const last = S.hist[S.hist.length - 1];
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(last.t), Y(last[key]), 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawCharts() {
+  const x = 456, w = 430;
+  drawChartBox(x, 14, w, 172, 'VOLUME (mL)', '#67e8f9', 'V', 20, 65, 'time →');
+  drawChartBox(x, 196, w, 172, 'PRESSURE (mmHg)', '#fcd34d', 'P', 0, Math.max(90, Math.ceil(pressure(P.Vf * P.D * 0.95) / 10) * 10), 'P = P0 − ln(1−s)/X');
+  drawChartBox(x, 378, w, 168, 'ELEVATION ANGLE (deg, toy)', '#f0abfc', 'a', -60, 30, 'dashed = target');
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  // subtle grid
+  ctx.fillStyle = 'rgba(103,232,249,.05)';
+  for (let x = 0; x < W; x += 30) for (let y = 0; y < H; y += 30) ctx.fillRect(x, y, 1, 1);
+  drawGauge();
+  drawCharts();
+}
+
+function updateHud() {
+  const s = stretch(S.V);
+  document.getElementById('hT').textContent = fmt(S.t, 1) + ' s';
+  document.getElementById('hV').textContent = fmt(S.V, 1) + ' mL';
+  document.getElementById('hP').textContent = fmt(pressure(S.V), 1) + ' mmHg';
+  document.getElementById('hS').textContent = Math.round(s * 100) + '%';
+  document.getElementById('hA').textContent = fmt(S.theta, 1) + '°';
+}
+
+let running = true;
+let speed = 8;
+let last = performance.now();
+function loop(now) {
+  const dtReal = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (running) {
+    let remain = dtReal * speed;
+    while (remain > 1e-9) {
+      const dt = Math.min(0.05, remain);
+      step(dt);
+      remain -= dt;
+      if (S.t >= DURATION) { reset(); break; }
+    }
+    if (!S.hist.length || S.t - S.hist[S.hist.length - 1].t >= 0.25 || S.t === 0) sample();
+  }
+  draw(); updateHud();
+  requestAnimationFrame(loop);
+}
+
+function bindInput(id, labelId, key, digits) {
+  const el = document.getElementById(id), lab = document.getElementById(labelId);
+  el.addEventListener('input', () => {
+    P[key] = parseFloat(el.value);
+    lab.textContent = digits === 0 ? String(P[key]) : P[key].toFixed(digits);
+    reset();
+  });
+}
+bindInput('sX', 'lX', 'X', 3);
+bindInput('sD', 'lD', 'D', 2);
+bindInput('sQ', 'lQ', 'Qin', 2);
+bindInput('sG', 'lG', 'G', 0);
+document.getElementById('sSpeed').addEventListener('change', (e) => { speed = parseFloat(e.target.value); });
+const bRun = document.getElementById('bRun');
+bRun.addEventListener('click', () => { running = !running; bRun.textContent = running ? 'Pause' : 'Run'; });
+document.getElementById('bReset').addEventListener('click', () => { reset(); draw(); updateHud(); });
+
+reset();
+draw(); updateHud();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
